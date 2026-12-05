@@ -1,516 +1,463 @@
 import React, { useState, useEffect } from "react";
+import { supabase } from "./supabase";
 import {
-  UtensilsCrossed, Shirt, Wallet, Package, Receipt, ArrowLeft, Plus, Check,
-  Link2, MapPin, Phone, User, Clock, Sparkles, ChevronRight, Loader2, Gem,
-  Stethoscope, HeartHandshake,
+  UtensilsCrossed, Shirt, Gift, Package, Stethoscope, HeartHandshake,
+  ArrowLeft, Check, Loader2, LogOut, ShoppingBag, User,
 } from "lucide-react";
-import { supabase } from "./supabase.js";
 
-/*
-  SETHU — customer ordering app (connected to Supabase)
-  Two directions:
-    to_india   -> Send food / clothing / gifts to family in India (original flow)
-    from_india -> Order Indian clothing / gifts / handicrafts shipped to a US address
-  Orders SAVE into the Supabase 'orders' table (now with a 'direction' column),
-  so the ops dashboard can read and process them.
-*/
-
-const K = {
-  night: "#141B34", nightDeep: "#0C1122", lamp: "#E8A33D", rose: "#E6A08C",
-  cream: "#F7F1E7", creamDeep: "#EFE6D6", ink: "#22283C", slate: "#5C6478",
-  mist: "#9AA0B0", leaf: "#5B8C6E", thread: "#B23A48",
-};
 const SERIF = "'Fraunces', Georgia, serif";
 const SANS = "'Karla', system-ui, sans-serif";
 
-// Copy for the SEND-TO-INDIA flow (original)
-const KIND_COPY = {
-  food: { label: "food", accent: K.lamp, icon: UtensilsCrossed, linkLabel: "Link (optional)", linkPlaceholder: "Paste a link to the restaurant or dish", notesLabel: "What to order", notesPlaceholder: "2 butter chicken, 1 garlic naan, extra raita", confirmWindow: "Confirmed within 15 minutes, during meal windows." },
-  clothing: { label: "clothing", accent: K.rose, icon: Shirt, linkLabel: "Link (optional)", linkPlaceholder: "Paste a link to the item", notesLabel: "Size & details", notesPlaceholder: "Size M, blue if it's in stock", confirmWindow: "Confirmed within one business day." },
-  gift: { label: "gift", accent: K.leaf, icon: Package, linkLabel: "Link (optional)", linkPlaceholder: "Paste a link, or describe the gift below", notesLabel: "What to send", notesPlaceholder: "A box of sweets, flowers, and a card", confirmWindow: "Confirmed within one business day." },
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&display=swap');
+:root{
+  --bg:#F7F1E7; --surface:#FFFFFF; --surface-soft:#FCF7EE;
+  --ink:#141B34; --body:#474E60; --muted:#7D7868; --line:#EADFC9;
+  --navy:#141B34; --gold:#E8A33D; --gold-deep:#CE8B28; --rose:#B23A48; --leaf:#5B8C6E;
+  --btn-bg:#141B34; --btn-fg:#F7F1E7;
+  --shadow:0 18px 50px -24px rgba(20,27,52,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--body);font-family:${SANS};line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin-inline:auto;padding-inline:20px}
+.narrow{max-width:620px}
+h1,h2,h3{font-family:${SERIF};color:var(--ink);margin:0;letter-spacing:-.01em}
+.ey{font-size:.76rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-deep)}
+.t-gold{background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold-deep)}
+.t-rose{background:color-mix(in srgb,var(--rose) 16%,transparent);color:var(--rose)}
+.t-leaf{background:color-mix(in srgb,var(--leaf) 16%,transparent);color:var(--leaf)}
+.t-navy{background:color-mix(in srgb,var(--navy) 12%,transparent);color:var(--navy)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:${SANS};font-weight:700;font-size:1rem;border-radius:999px;padding:13px 24px;border:1px solid transparent;cursor:pointer;transition:transform .15s,box-shadow .15s;text-decoration:none}
+.btn-primary{background:var(--btn-bg);color:var(--btn-fg)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.btn:disabled{opacity:.6;cursor:wait}
+.ghost{background:none;border:none;color:var(--muted);font-weight:700;cursor:pointer;font-family:${SANS};font-size:.95rem;text-decoration:underline}
+
+/* splash */
+.splash{min-height:100vh;display:grid;place-items:center;color:var(--muted)}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+
+/* auth */
+.auth{min-height:100vh;display:grid;place-items:center;padding:24px}
+.auth-card{background:var(--surface);border:1px solid var(--line);border-radius:24px;max-width:420px;width:100%;padding:32px;box-shadow:var(--shadow)}
+.logo{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:18px}
+.logo svg{width:52px;height:auto}
+.logo .w{font-family:${SERIF};font-weight:600;font-size:1.6rem;color:var(--ink);line-height:1}
+.auth-card h2{text-align:center;font-size:1.5rem;font-weight:600}
+.auth-card .sub{text-align:center;color:var(--body);font-size:.95rem;margin:4px 0 20px}
+.gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font-weight:700;font-family:${SANS};font-size:1rem;color:var(--ink);cursor:pointer}
+.gbtn:hover{border-color:var(--gold)}
+.orline{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.84rem;margin:18px 0}
+.orline::before,.orline::after{content:"";height:1px;background:var(--line);flex:1}
+.field{display:grid;gap:6px;margin-bottom:14px}
+.field label{font-size:.85rem;font-weight:700;color:var(--ink)}
+.field input,.field textarea,.field select{border:1px solid var(--line);border-radius:11px;padding:12px 13px;font-size:1rem;font-family:${SANS};background:var(--surface-soft);color:var(--ink);width:100%}
+.field textarea{min-height:80px;resize:vertical}
+.field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent}
+.auth-sub{text-align:center;margin-top:16px;font-size:.92rem;color:var(--body)}
+.auth-sub a{color:var(--gold-deep);font-weight:700;text-decoration:none;cursor:pointer}
+.guest{display:block;text-align:center;margin-top:14px;color:var(--muted);font-weight:600;text-decoration:underline;cursor:pointer;font-size:.92rem;background:none;border:none;width:100%;font-family:${SANS}}
+.msg{border-radius:11px;padding:11px 13px;font-size:.88rem;margin-bottom:14px}
+.msg.err{background:color-mix(in srgb,var(--rose) 12%,transparent);color:var(--rose);border:1px solid color-mix(in srgb,var(--rose) 35%,transparent)}
+.msg.ok{background:color-mix(in srgb,var(--leaf) 14%,transparent);color:var(--leaf);border:1px solid color-mix(in srgb,var(--leaf) 35%,transparent)}
+
+/* app bar */
+.bar{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar-in{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-block:11px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;line-height:1}
+.brand svg{width:44px;height:auto}
+.brand .w{font-family:${SERIF};font-weight:600;font-size:1.18rem;color:var(--ink);line-height:1}
+.bar-right{display:flex;align-items:center;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;font-size:.9rem;color:var(--ink);cursor:pointer}
+.chip .badge{background:var(--rose);color:#fff;border-radius:999px;font-size:.72rem;padding:1px 7px}
+.iconbtn{background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+@media (max-width:520px){.chip .lbl{display:none}}
+
+/* greeting + grid */
+.hello{padding-block:34px 10px}
+.hello h1{font-size:clamp(1.9rem,5vw,2.6rem);font-weight:600;margin-top:8px}
+.hello p{color:var(--body);font-size:1.05rem;margin-top:6px}
+.sec{padding-block:20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media (max-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+.svc{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:grid;gap:12px;align-content:start;cursor:pointer;font-family:${SANS};transition:transform .16s,box-shadow .16s,border-color .16s}
+.svc:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--gold) 45%,var(--line))}
+.svc .ic{width:50px;height:50px;border-radius:14px;display:grid;place-items:center}
+.svc h3{font-size:1.22rem;font-weight:600}
+.svc .d{color:var(--body);font-size:.95rem}
+.svc .row{display:flex;align-items:center;justify-content:space-between;margin-top:2px}
+.svc .tag{font-size:.8rem;font-weight:700;color:var(--leaf);display:inline-flex;align-items:center;gap:6px}
+.svc .arrow{color:var(--muted);font-weight:700}
+
+/* recent / orders */
+.panel{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px 24px}
+.panel h2{font-size:1.2rem;font-weight:600;margin-bottom:4px}
+.panel .note{color:var(--muted);font-size:.86rem;margin-bottom:12px}
+.ord{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.ord .oi{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center}
+.ord .ot{flex:1;min-width:0}
+.ord .ot b{color:var(--ink);font-weight:700;font-size:.97rem;display:block}
+.ord .ot span{color:var(--muted);font-size:.86rem}
+.pill{flex:none;font-size:.78rem;font-weight:700;padding:4px 11px;border-radius:999px;text-transform:capitalize}
+.pill.requested{color:var(--gold-deep);background:color-mix(in srgb,var(--gold) 18%,transparent)}
+.pill.delivered,.pill.done,.pill.completed{color:var(--leaf);background:color-mix(in srgb,var(--leaf) 16%,transparent)}
+.empty{color:var(--muted);text-align:center;padding:26px 0;font-size:.95rem}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:100;display:grid;place-items:end center;background:rgba(12,17,34,.5)}
+.sheet{background:var(--surface);border:1px solid var(--line);border-radius:26px 26px 0 0;max-width:560px;width:100%;padding:28px;box-shadow:var(--shadow);max-height:92vh;overflow:auto}
+@media (min-width:600px){.modal{place-items:center}.sheet{border-radius:26px}}
+.sheet .top{display:flex;align-items:flex-start;gap:16px}
+.sheet .mic{flex:none;width:58px;height:58px;border-radius:16px;display:grid;place-items:center}
+.sheet .x{margin-left:auto;background:none;border:none;color:var(--muted);font-size:1.6rem;line-height:1;cursor:pointer}
+.sheet h3{font-size:1.55rem;font-weight:600;margin-top:2px}
+.sheet .lead{color:var(--body);font-size:1.01rem;margin:14px 0 18px}
+.mtag{display:inline-flex;align-items:center;gap:7px;font-size:.88rem;font-weight:700;color:var(--leaf);background:color-mix(in srgb,var(--leaf) 14%,transparent);padding:7px 13px;border-radius:999px;margin-bottom:18px}
+.sheet h4{font-family:${SANS};font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:700}
+.sheet ul{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:11px}
+.sheet ul li{display:flex;gap:11px;align-items:flex-start;color:var(--body);font-size:.97rem}
+.sheet ul li .ck{flex:none;width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold-deep);display:grid;place-items:center;margin-top:1px}
+.sheet .act{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+
+/* form */
+.backbar{display:flex;align-items:center;padding-block:22px 6px}
+.back{display:inline-flex;align-items:center;gap:7px;background:none;border:none;color:var(--ink);font-weight:700;font-size:.96rem;cursor:pointer;font-family:${SANS}}
+.fhead{display:flex;align-items:center;gap:14px;margin:8px 0 6px}
+.fhead .fic{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center}
+.fhead h2{font-size:1.7rem;font-weight:600}
+.fintro{color:var(--body);font-size:1.01rem;margin-bottom:24px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:26px;margin-bottom:24px}
+.divider{height:1px;background:var(--line);margin:6px 0 20px}
+.subhead{font-family:${SANS};font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:16px}
+.fine{color:var(--muted);font-size:.86rem;margin-top:12px;text-align:center}
+
+/* done */
+.done{max-width:560px;margin-inline:auto;text-align:center;padding-block:60px 40px;display:grid;justify-items:center;gap:14px}
+.done-ic{width:70px;height:70px;border-radius:50%;background:color-mix(in srgb,var(--leaf) 16%,transparent);color:var(--leaf);display:grid;place-items:center}
+.done h2{font-size:1.9rem;font-weight:600}
+.done p{color:var(--body);font-size:1.04rem;max-width:30rem}
+.done .sum{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 20px;text-align:left;width:100%;font-size:.95rem;color:var(--body)}
+.done .sum b{color:var(--ink)}
+footer{padding:34px 0 46px;text-align:center;color:var(--muted);font-size:.85rem}
+`;
+
+const Arc = ({ w = 46 }) => (
+  <svg viewBox="0 0 120 40" width={w} aria-hidden="true">
+    <path d="M14 27 Q60 7 106 27" fill="none" stroke="#E8A33D" strokeWidth="5" strokeLinecap="round" />
+    <circle cx="14" cy="27" r="7.5" fill="#B23A48" />
+    <circle cx="106" cy="27" r="7.5" fill="#E8A33D" />
+  </svg>
+);
+
+const SVC = {
+  food: { title: "Order Food", kind: "food", dir: "to_india", form: "send", icon: UtensilsCrossed, tint: "t-gold", d: "A meal to their door in India.",
+    lead: "Order a fresh meal or restaurant favorites for your family in India. Tell us who it's for, what they'd like, and your budget — we place it and get it delivered, often the same day.",
+    list: ["Restaurant & home-kitchen orders", "Same-day delivery across major cities", "Special diets and requests honored"],
+    itemLabel: "What meal would you like to send?", itemPh: "e.g., dinner for 4 from Paradise Biryani", window: true },
+  clothing: { title: "Order Clothing", kind: "clothing", dir: "to_india", form: "send", icon: Shirt, tint: "t-rose", d: "An outfit for the occasion.",
+    lead: "Send an outfit for a birthday, wedding, or festival. Share the occasion, sizes, and a budget — we shop for it and deliver it to them across India.",
+    list: ["Festival, wedding & everyday wear", "Sizes and preferences confirmed with you", "Gift-wrapped on request"],
+    itemLabel: "What would you like to send?", itemPh: "e.g., silk saree, size M, for a wedding" },
+  gifts: { title: "Order Gifts", kind: "gift", dir: "to_india", form: "send", icon: Gift, tint: "t-leaf", d: "Sweets, flowers, surprises.",
+    lead: "Flowers, sweets, cakes, and little surprises for the moments that matter — chosen by you and hand-delivered to your family in India.",
+    list: ["Flowers, sweets, cakes & hampers", "Delivery timed for the occasion", "A photo on delivery, so you see the smile"],
+    itemLabel: "What gift would you like to send?", itemPh: "e.g., a birthday cake and a dozen roses" },
+  import: { title: "Order from India", kind: "import", dir: "from_india", form: "import", icon: Package, tint: "t-navy", d: "Shipped to you in the US.",
+    lead: "Sarees, handicrafts, spices, and the things you miss — we source them in India and ship them to your door in the US.",
+    list: ["Authentic goods sourced in India", "Consolidated, tracked shipping to the US", "Photos and confirmation before it ships"] },
+  medical: { title: "Medical Tourism", kind: "medical", dir: "service", form: "service", icon: Stethoscope, tint: "t-rose", d: "Coordinated care in India.",
+    lead: "World-class treatment in India, coordinated end to end. Tell us who the care is for and what they need — a coordinator plans it and sends you a quote.",
+    tag: "We work only with NABH-accredited hospitals",
+    list: ["Hospital & doctor matching, with second opinions", "Appointments, travel, stay & visa support", "A coordinator on the ground, start to finish", "Sethu coordinates care — we never give medical advice"] },
+  elder: { title: "Elder Care", kind: "eldercare", dir: "service", form: "service", icon: HeartHandshake, tint: "t-leaf", d: "Looking after your parents.",
+    lead: "On-the-ground help for your parents in India — regular visits, doctor appointments, groceries, and errands, with a trusted local coordinator who keeps you updated.",
+    list: ["Scheduled check-in visits", "Doctor appointment escort", "Groceries, bills & everyday errands", "Regular updates sent to you"] },
 };
-
-// Copy for the ORDER-FROM-INDIA flow (new, India -> US)
-const IMPORT_KIND_COPY = {
-  clothing: { label: "clothing", accent: K.rose, icon: Shirt, linkLabel: "Link (optional)", linkPlaceholder: "Paste a Myntra / Ajio / brand link, or describe it", notesLabel: "Size & details", notesPlaceholder: "Saree, kurta, size M, the color you want", confirmWindow: "Confirmed within one business day · ships from India in ~5–10 days." },
-  gift: { label: "gift & handicrafts", accent: K.leaf, icon: Package, linkLabel: "Link (optional)", linkPlaceholder: "Paste a link, or describe the gift / handicraft", notesLabel: "What to send", notesPlaceholder: "Brass decor, jewelry, festival items, sweets box", confirmWindow: "Confirmed within one business day · ships from India in ~5–10 days." },
-  grocery: { label: "groceries", accent: K.lamp, icon: UtensilsCrossed, linkLabel: "Link (optional)", linkPlaceholder: "Describe the snacks / groceries", notesLabel: "What to send", notesPlaceholder: "Snacks, spices, pickles", confirmWindow: "Coming soon." },
-};
-
-// Copy for the SERVICE flows (medical tourism, elder care — coordinator follows up)
-const SERVICE_KIND_COPY = {
-  medical: { label: "medical trip", accent: K.thread, icon: Stethoscope, confirmWindow: "A Sethu coordinator will reach out within one business day to plan the trip and send a quote." },
-  eldercare: { label: "elder care", accent: K.night, icon: HeartHandshake, confirmWindow: "A Sethu coordinator will reach out within one business day to set up care." },
-};
-
-// Field config for the two service forms
-const SERVICE_CONFIG = {
-  medical: {
-    heading: "Medical tourism",
-    intro: "Tell us who the trip is for and what care they need. Sethu plans hospitals, appointments, travel, and on-ground support — then sends you a quote.",
-    forLabel: "Who is the care for?", forPlaceholder: "Patient's name",
-    needLabel: "What care do they need?", needPlaceholder: "e.g. knee replacement, dental work, full check-up, fertility",
-    cityLabel: "Preferred city or hospital in India (optional)", cityPlaceholder: "e.g. Hyderabad, Apollo Chennai", cityRequired: false,
-    whenLabel: "Rough timeframe", whenPlaceholder: "e.g. next 2–3 months, flexible",
-  },
-  eldercare: {
-    heading: "Elder care",
-    intro: "Tell us about your parent or elder in India and what they need. A Sethu coordinator sets up regular visits and trusted on-ground help.",
-    forLabel: "Who needs care?", forPlaceholder: "Parent / elder's name",
-    needLabel: "What do they need?", needPlaceholder: "e.g. weekly check-in visits, doctor escort, groceries & errands, companionship",
-    cityLabel: "Their city in India", cityPlaceholder: "e.g. Visakhapatnam", cityRequired: true,
-    whenLabel: "How often?", whenPlaceholder: "e.g. weekly, twice a month, one-time",
-  },
-};
-
-const inputStyle = { width: "100%", border: `1px solid ${K.creamDeep}`, borderRadius: 10, padding: "11px 13px", fontSize: 15, fontFamily: SANS, color: K.ink, background: "#fff", outline: "none", boxSizing: "border-box" };
-
-function copyFor(direction, kind) {
-  if (direction === "service") return SERVICE_KIND_COPY[kind] || SERVICE_KIND_COPY.medical;
-  return (direction === "from_india" ? IMPORT_KIND_COPY : KIND_COPY)[kind] || KIND_COPY.food;
-}
-
-function AppHeader({ setScreen, walletBalance }) {
-  return (
-    <header style={{ background: K.night, padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <button onClick={() => setScreen("home")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
-        <span style={{ fontFamily: SERIF, color: K.cream, fontSize: 22, fontWeight: 600 }}>Sethu</span>
-      </button>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <button onClick={() => setScreen("orders")} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.08)", border: "none", borderRadius: 999, padding: "7px 12px", color: K.cream, cursor: "pointer", fontFamily: SANS, fontSize: 14 }}>
-          <Package size={14} /> Orders
-        </button>
-        <button onClick={() => setScreen("wallet")} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: K.lamp, border: "none", borderRadius: 999, padding: "7px 14px", color: K.nightDeep, cursor: "pointer", fontFamily: SANS, fontSize: 14, fontWeight: 700 }}>
-          <Wallet size={14} />${walletBalance}
-        </button>
-      </div>
-    </header>
-  );
-}
-
-// Service tiles for each direction (rendered as an icon grid)
-const CHOICES = [
-  { kind: "food", title: "Food", desc: "A meal to their door, today.", icon: UtensilsCrossed, accent: K.lamp },
-  { kind: "clothing", title: "Clothing", desc: "An outfit for the occasion.", icon: Shirt, accent: K.rose },
-  { kind: "gift", title: "Gifts", desc: "Sweets, flowers, something special.", icon: Package, accent: K.leaf },
-  { kind: "bills", title: "Pay a bill", desc: "Cover a bill back home.", icon: Receipt, accent: K.slate, soon: true },
-  { kind: "medical", title: "Medical tourism", desc: "Coordinated care in India.", icon: Stethoscope, accent: K.thread },
-  { kind: "eldercare", title: "Elder care", desc: "Looking after parents on the ground.", icon: HeartHandshake, accent: K.night },
-];
-
-const IMPORT_CHOICES = [
-  { kind: "clothing", title: "Clothing", desc: "Sarees, kurtas, wedding wear.", icon: Shirt, accent: K.rose },
-  { kind: "gift", title: "Gifts & crafts", desc: "Jewelry, decor, festival items.", icon: Gem, accent: K.leaf },
-  { kind: "grocery", title: "Groceries", desc: "Snacks, spices, pickles.", icon: UtensilsCrossed, accent: K.lamp, soon: true },
-];
-
-function GridTile({ choice, onClick }) {
-  const Icon = choice.icon;
-  const disabled = !!choice.soon;
-  return (
-    <button onClick={disabled ? undefined : onClick} disabled={disabled} className={disabled ? "" : "choice-lift"} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 12, width: "100%", height: "100%", minHeight: 150, textAlign: "left", background: "#fff", border: `1px solid ${K.creamDeep}`, borderRadius: 18, padding: 18, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.65 : 1, position: "relative" }}>
-      {choice.soon && (
-        <span style={{ position: "absolute", top: 12, right: 12, fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", color: K.slate, background: K.creamDeep, padding: "3px 8px", borderRadius: 999 }}>SOON</span>
-      )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 48, height: 48, borderRadius: 13, background: `${choice.accent}1A`, color: choice.accent }}>
-        <Icon size={23} />
-      </div>
-      <div style={{ marginTop: "auto" }}>
-        <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 600, color: K.ink, lineHeight: 1.2 }}>{choice.title}</div>
-        <div style={{ fontSize: 12.5, color: K.slate, marginTop: 3, lineHeight: 1.35 }}>{choice.desc}</div>
-      </div>
-    </button>
-  );
-}
-
-function DirectionToggle({ direction, setDirection }) {
-  const isImport = direction === "from_india";
-  const pill = (active) => ({
-    flex: 1, padding: "9px 10px", borderRadius: 999, border: "none", cursor: "pointer",
-    fontFamily: SANS, fontSize: 13.5, fontWeight: 700,
-    background: active ? K.night : "transparent", color: active ? K.cream : K.slate,
-  });
-  return (
-    <div style={{ display: "flex", gap: 4, background: "#fff", border: `1px solid ${K.creamDeep}`, borderRadius: 999, padding: 4, marginBottom: 22 }}>
-      <button style={pill(!isImport)} onClick={() => setDirection("to_india")}>Send to India</button>
-      <button style={pill(isImport)} onClick={() => setDirection("from_india")}>Order from India</button>
-    </div>
-  );
-}
-
-function AppHome({ setScreen, direction, setDirection }) {
-  const isImport = direction === "from_india";
-  const choices = isImport ? IMPORT_CHOICES : CHOICES;
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", padding: "26px 20px 40px" }}>
-      <DirectionToggle direction={direction} setDirection={setDirection} />
-      <h1 style={{ fontFamily: SERIF, fontSize: 27, fontWeight: 600, color: K.ink, margin: "0 0 4px" }}>
-        {isImport ? "Order from India" : "Welcome"}
-      </h1>
-      <p style={{ color: K.slate, fontSize: 15, margin: "0 0 26px" }}>
-        {isImport ? "What should we send you from India?" : "What are you sending home today?"}
-      </p>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "stretch" }}>
-        {choices.map((choice) => (
-          <GridTile key={choice.kind} choice={choice} onClick={() => setScreen(choice.kind)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function BackBar({ onBack }) {
-  return (
-    <button onClick={onBack} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", color: K.ink, padding: "18px 20px 4px", fontFamily: SANS, fontSize: 14, fontWeight: 600 }}>
-      <ArrowLeft size={16} /> Home
-    </button>
-  );
-}
-
-function Field({ label, icon, children }) {
-  const Icon = icon;
-  return (
-    <div style={{ marginBottom: 20 }}>
-      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, color: K.ink, marginBottom: 7, fontFamily: SANS }}>
-        {Icon && <Icon size={14} color={K.slate} />}{label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function RequestForm({ kind, direction, walletBalance, onSubmit, onBack, submitting }) {
-  const isImport = direction === "from_india";
-  const c = copyFor(direction, kind);
-  const [link, setLink] = useState(""); const [notes, setNotes] = useState("");
-  const [deliveryWindow, setDeliveryWindow] = useState("lunch"); const [budget, setBudget] = useState("");
-  const [recipientName, setRecipientName] = useState(""); const [recipientPhone, setRecipientPhone] = useState("");
-  const [recipientAddress, setRecipientAddress] = useState(""); const [occasion, setOccasion] = useState("");
-  const [error, setError] = useState("");
-
-  const headings = isImport
-    ? { clothing: "Order clothing from India", gift: "Gifts & handicrafts", grocery: "Groceries & snacks" }
-    : { food: "Order food", clothing: "Order clothing", gift: "Send a gift" };
-  const heading = headings[kind] || "New request";
-
-  function handleSubmit() {
-    if (!link.trim() && !notes.trim()) return setError("Add a link or describe what to order.");
-    if (!budget || Number(budget) <= 0) return setError("Set a budget cap.");
-    if (!recipientName.trim() || !recipientAddress.trim()) return setError(isImport ? "Add your name and your US delivery address." : "Add who this is for, and where it's going.");
-    if (Number(budget) > walletBalance) return setError(`Your wallet has $${walletBalance} — add funds before sending this.`);
-    setError("");
-    let title;
-    if (isImport) {
-      title = kind === "clothing" ? `${recipientName}'s clothing from India` : `${recipientName}'s order from India`;
-    } else {
-      const titles = { food: `Dinner for ${recipientName}`, clothing: `${recipientName}'s order`, gift: `Gift for ${recipientName}` };
-      title = titles[kind] || `${recipientName}'s order`;
-    }
-    onSubmit({
-      direction,
-      kind,
-      title,
-      recipient_name: recipientName,
-      recipient_phone: recipientPhone,
-      recipient_address: recipientAddress,
-      item_link: link,
-      notes,
-      budget: Number(budget),
-      delivery_window: (!isImport && kind === "food") ? deliveryWindow : null,
-      occasion,
-    });
-  }
-
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", paddingBottom: 40 }}>
-      <BackBar onBack={onBack} />
-      <div style={{ padding: "8px 20px 0" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <c.icon size={20} color={c.accent} />
-          <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, color: K.ink, margin: 0 }}>{heading}</h2>
-        </div>
-        <p style={{ color: K.slate, fontSize: 14, margin: "0 0 22px" }}>
-          {isImport
-            ? "Paste a link or describe the item. Our India team sources it and ships it to your US address."
-            : "Paste a link, tell us the details, and our India team takes it from there."}
-        </p>
-
-        <Field label={c.linkLabel} icon={Link2}><input style={inputStyle} value={link} onChange={(e) => setLink(e.target.value)} placeholder={c.linkPlaceholder} /></Field>
-        <Field label={c.notesLabel}><textarea style={{ ...inputStyle, minHeight: 70, resize: "vertical" }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={c.notesPlaceholder} /></Field>
-
-        {!isImport && kind === "food" && (
-          <Field label="When should it arrive?" icon={Clock}>
-            <div style={{ display: "flex", gap: 8 }}>
-              {[{ id: "lunch", label: "Lunch · 12–2pm IST" }, { id: "dinner", label: "Dinner · 7–10pm IST" }].map((opt) => (
-                <button key={opt.id} onClick={() => setDeliveryWindow(opt.id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, border: `1.5px solid ${deliveryWindow === opt.id ? c.accent : K.creamDeep}`, background: deliveryWindow === opt.id ? `${c.accent}14` : "#fff", color: deliveryWindow === opt.id ? c.accent : K.slate, cursor: "pointer", fontFamily: SANS, fontSize: 13.5, fontWeight: 600 }}>{opt.label}</button>
-              ))}
-            </div>
-          </Field>
-        )}
-
-        <Field label="Budget cap">
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: K.slate, fontSize: 15 }}>$</span>
-            <input style={{ ...inputStyle, paddingLeft: 24 }} value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="25" inputMode="decimal" />
-          </div>
-        </Field>
-        <Field label={isImport ? "Your name" : "Who's this for?"} icon={User}><input style={inputStyle} value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder={isImport ? "Your name" : "Recipient's name"} /></Field>
-        <Field label={isImport ? "Your phone number" : "Their phone number"} icon={Phone}><input style={inputStyle} value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} placeholder={isImport ? "+1 ..." : "+91 ..."} /></Field>
-        <Field label={isImport ? "Your US delivery address" : "Delivery address in India"} icon={MapPin}><textarea style={{ ...inputStyle, minHeight: 62, resize: "vertical" }} value={recipientAddress} onChange={(e) => setRecipientAddress(e.target.value)} placeholder={isImport ? "Street, city, state, ZIP" : "Street, city, PIN code"} /></Field>
-        <Field label="Occasion (optional)" icon={Sparkles}><input style={inputStyle} value={occasion} onChange={(e) => setOccasion(e.target.value)} placeholder={isImport ? "Wedding, Diwali, just because..." : "Just because, a birthday, Diwali..."} /></Field>
-
-        {error && <p style={{ color: K.thread, fontSize: 13.5, marginBottom: 14, fontWeight: 600 }}>{error}</p>}
-        <button onClick={handleSubmit} disabled={submitting} style={{ width: "100%", background: K.night, color: K.cream, border: "none", borderRadius: 12, padding: 14, fontSize: 15.5, cursor: submitting ? "wait" : "pointer", fontFamily: SANS, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: submitting ? 0.7 : 1 }}>
-          {submitting ? <><Loader2 size={16} className="spin" /> Sending…</> : "Send this request"}
-        </button>
-        <p style={{ color: K.slate, fontSize: 12.5, marginTop: 10, textAlign: "center" }}>{c.confirmWindow}</p>
-      </div>
-    </div>
-  );
-}
-
-function ServiceForm({ kind, onSubmit, onBack, submitting }) {
-  const c = copyFor("service", kind);
-  const cfg = SERVICE_CONFIG[kind] || SERVICE_CONFIG.medical;
-  const [forName, setForName] = useState(""); const [need, setNeed] = useState("");
-  const [city, setCity] = useState(""); const [when, setWhen] = useState("");
-  const [details, setDetails] = useState("");
-  const [yourName, setYourName] = useState(""); const [yourPhone, setYourPhone] = useState(""); const [yourEmail, setYourEmail] = useState("");
-  const [error, setError] = useState("");
-
-  function handleSubmit() {
-    if (!forName.trim()) return setError(kind === "medical" ? "Add who the care is for." : "Add who needs care.");
-    if (!need.trim()) return setError("Tell us what they need.");
-    if (cfg.cityRequired && !city.trim()) return setError("Add their city in India.");
-    if (!yourName.trim() || !yourPhone.trim()) return setError("Add your name and phone so a coordinator can reach you.");
-    setError("");
-    const contact = `Requested by ${yourName}${yourEmail.trim() ? ` · ${yourEmail.trim()}` : ""}`;
-    const notes = [details.trim(), contact].filter(Boolean).join("\n");
-    onSubmit({
-      direction: "service",
-      kind,
-      title: kind === "medical" ? `Medical trip — ${forName}` : `Elder care — ${forName}`,
-      recipient_name: forName,
-      recipient_phone: yourPhone,
-      recipient_address: city,
-      item_link: "",
-      notes,
-      budget: 0,
-      delivery_window: when || null,
-      occasion: need,
-    });
-  }
-
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", paddingBottom: 40 }}>
-      <BackBar onBack={onBack} />
-      <div style={{ padding: "8px 20px 0" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <c.icon size={20} color={c.accent} />
-          <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, color: K.ink, margin: 0 }}>{cfg.heading}</h2>
-        </div>
-        <p style={{ color: K.slate, fontSize: 14, margin: "0 0 22px" }}>{cfg.intro}</p>
-
-        <Field label={cfg.forLabel} icon={User}><input style={inputStyle} value={forName} onChange={(e) => setForName(e.target.value)} placeholder={cfg.forPlaceholder} /></Field>
-        <Field label={cfg.needLabel}><textarea style={{ ...inputStyle, minHeight: 70, resize: "vertical" }} value={need} onChange={(e) => setNeed(e.target.value)} placeholder={cfg.needPlaceholder} /></Field>
-        <Field label={cfg.cityLabel} icon={MapPin}><input style={inputStyle} value={city} onChange={(e) => setCity(e.target.value)} placeholder={cfg.cityPlaceholder} /></Field>
-        <Field label={cfg.whenLabel} icon={Clock}><input style={inputStyle} value={when} onChange={(e) => setWhen(e.target.value)} placeholder={cfg.whenPlaceholder} /></Field>
-        <Field label="Anything else? (optional)" icon={Sparkles}><textarea style={{ ...inputStyle, minHeight: 56, resize: "vertical" }} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Mobility needs, language, past reports, preferences…" /></Field>
-
-        <div style={{ height: 1, background: K.creamDeep, margin: "6px 0 20px" }} />
-        <Field label="Your name" icon={User}><input style={inputStyle} value={yourName} onChange={(e) => setYourName(e.target.value)} placeholder="Your name" /></Field>
-        <Field label="Your phone" icon={Phone}><input style={inputStyle} value={yourPhone} onChange={(e) => setYourPhone(e.target.value)} placeholder="+1 ..." /></Field>
-        <Field label="Your email (optional)" icon={Link2}><input style={inputStyle} value={yourEmail} onChange={(e) => setYourEmail(e.target.value)} placeholder="you@email.com" /></Field>
-
-        {error && <p style={{ color: K.thread, fontSize: 13.5, marginBottom: 14, fontWeight: 600 }}>{error}</p>}
-        <button onClick={handleSubmit} disabled={submitting} style={{ width: "100%", background: K.night, color: K.cream, border: "none", borderRadius: 12, padding: 14, fontSize: 15.5, cursor: submitting ? "wait" : "pointer", fontFamily: SANS, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: submitting ? 0.7 : 1 }}>
-          {submitting ? <><Loader2 size={16} className="spin" /> Sending…</> : "Request a callback"}
-        </button>
-        <p style={{ color: K.slate, fontSize: 12.5, marginTop: 10, textAlign: "center" }}>{c.confirmWindow}</p>
-      </div>
-    </div>
-  );
-}
-
-function ConfirmationScreen({ order, setScreen }) {
-  const c = copyFor(order.direction, order.kind);
-  const isImport = order.direction === "from_india";
-  const isService = order.direction === "service";
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", padding: "48px 20px", textAlign: "center" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 60, height: 60, borderRadius: "50%", background: `${K.leaf}1A`, color: K.leaf, margin: "0 auto 18px" }}><Check size={30} /></div>
-      <h2 style={{ fontFamily: SERIF, fontSize: 25, fontWeight: 600, color: K.ink, marginBottom: 8 }}>{isService ? "Request received." : "Request sent."}</h2>
-      <p style={{ color: K.slate, fontSize: 14.5, marginBottom: 26 }}>{c.confirmWindow}</p>
-      <div style={{ background: "#fff", border: `1px solid ${K.creamDeep}`, borderRadius: 14, padding: 18, textAlign: "left", marginBottom: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}><c.icon size={16} color={c.accent} /><span style={{ fontWeight: 700, color: K.ink, fontSize: 15 }}>{order.title}</span></div>
-        <div style={{ fontSize: 13.5, color: K.slate, lineHeight: 1.7 }}>
-          {isService ? (
-            <>
-              <div>For: {order.recipient_name}</div>
-              {order.occasion && <div>Need: {order.occasion}</div>}
-              {order.recipient_address && <div>City: {order.recipient_address}</div>}
-              {order.delivery_window && <div>When: {order.delivery_window}</div>}
-              <div>We'll call {order.recipient_phone}</div>
-            </>
-          ) : (
-            <>
-              <div>{isImport ? "Shipping to" : "To"}: {order.recipient_name}</div><div>Budget: ${order.budget}</div>
-              {order.delivery_window && <div>Window: {order.delivery_window === "lunch" ? "Lunch · 12–2pm IST" : "Dinner · 7–10pm IST"}</div>}
-              {isImport && <div>From India → your US address</div>}
-            </>
-          )}
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <button onClick={() => setScreen("orders")} style={{ background: K.night, color: K.cream, border: "none", borderRadius: 12, padding: 13, fontFamily: SANS, cursor: "pointer", fontWeight: 600 }}>See all orders</button>
-        <button onClick={() => setScreen("home")} style={{ background: "none", color: K.ink, border: `1px solid ${K.creamDeep}`, borderRadius: 12, padding: 13, fontFamily: SANS, cursor: "pointer", fontWeight: 600 }}>Back to home</button>
-      </div>
-    </div>
-  );
-}
-
-function WalletScreen({ balance, ledger, onAddFunds, onBack }) {
-  const [custom, setCustom] = useState("");
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", paddingBottom: 40 }}>
-      <BackBar onBack={onBack} />
-      <div style={{ padding: "8px 20px 0" }}>
-        <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, color: K.ink, margin: "0 0 4px" }}>Wallet</h2>
-        <p style={{ color: K.slate, fontSize: 14, margin: "0 0 20px" }}>Funds here pay for requests instantly — no card entry each time.</p>
-        <div style={{ background: K.night, borderRadius: 16, padding: 22, marginBottom: 22, textAlign: "center" }}>
-          <p style={{ color: "#C4CADA", fontSize: 13, marginBottom: 6 }}>Current balance</p>
-          <p style={{ fontFamily: SERIF, color: K.cream, fontSize: 38, fontWeight: 600, margin: 0 }}>${balance}</p>
-        </div>
-        <p style={{ fontSize: 13.5, fontWeight: 700, color: K.ink, marginBottom: 10 }}>Add funds</p>
-        <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-          {[25, 50, 100].map((amt) => (
-            <button key={amt} onClick={() => onAddFunds(amt)} style={{ flex: 1, border: `1.5px solid ${K.creamDeep}`, borderRadius: 10, padding: "11px 0", background: "#fff", color: K.ink, cursor: "pointer", fontFamily: SANS, fontWeight: 600 }}>+${amt}</button>
-          ))}
-        </div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 28 }}>
-          <input style={inputStyle} value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="Custom amount" inputMode="decimal" />
-          <button onClick={() => { const n = Number(custom); if (n > 0) { onAddFunds(n); setCustom(""); } }} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: K.lamp, color: K.nightDeep, border: "none", borderRadius: 10, padding: "0 16px", cursor: "pointer", fontFamily: SANS, fontWeight: 700, whiteSpace: "nowrap" }}><Plus size={15} /> Add</button>
-        </div>
-        <p style={{ fontSize: 13.5, fontWeight: 700, color: K.ink, marginBottom: 10 }}>Recent activity</p>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {ledger.map((item) => (
-            <div key={item.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#fff", border: `1px solid ${K.creamDeep}`, borderRadius: 10, padding: "11px 13px" }}>
-              <div><div style={{ fontSize: 14, fontWeight: 600, color: K.ink }}>{item.desc}</div><div style={{ fontSize: 12, color: K.slate }}>{item.date}</div></div>
-              <span style={{ fontWeight: 700, fontSize: 14, color: item.amount > 0 ? K.leaf : K.thread }}>{item.amount > 0 ? "+" : "-"}${Math.abs(item.amount)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const STATUS_COPY = {
-  requested: { label: "Requested", color: K.slate },
-  confirmed: { label: "Confirmed", color: K.lamp },
-  out_for_delivery: { label: "Out for delivery", color: K.night },
-  delivered: { label: "Delivered", color: K.leaf },
-};
-
-function OrdersScreen({ orders, loading, onBack, onRefresh }) {
-  return (
-    <div style={{ maxWidth: 460, margin: "0 auto", paddingBottom: 40 }}>
-      <BackBar onBack={onBack} />
-      <div style={{ padding: "8px 20px 0" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
-          <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, color: K.ink, margin: 0 }}>Your orders</h2>
-          <button onClick={onRefresh} style={{ background: "none", border: `1px solid ${K.creamDeep}`, borderRadius: 8, padding: "6px 12px", fontSize: 13, fontWeight: 600, color: K.ink, cursor: "pointer", fontFamily: SANS }}>Refresh</button>
-        </div>
-        {loading && <p style={{ color: K.slate, fontSize: 14 }}>Loading…</p>}
-        {!loading && orders.length === 0 && <p style={{ color: K.slate, fontSize: 14 }}>Nothing yet — send your first request from the home screen.</p>}
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {orders.map((o) => {
-            const c = copyFor(o.direction, o.kind); const s = STATUS_COPY[o.status] || STATUS_COPY.requested;
-            const isImport = o.direction === "from_india";
-            const isService = o.direction === "service";
-            return (
-              <div key={o.id} style={{ background: "#fff", border: `1px solid ${K.creamDeep}`, borderRadius: 14, padding: 15 }}>
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 32, height: 32, borderRadius: 9, background: `${c.accent}1A`, color: c.accent }}><c.icon size={16} /></div>
-                    <div><div style={{ fontWeight: 700, fontSize: 14.5, color: K.ink }}>{o.title}</div><div style={{ fontSize: 12.5, color: K.slate }}>{o.recipient_name}{o.recipient_address ? ` · ${(o.recipient_address.split(",")[0] || "").trim()}` : ""}</div></div>
-                  </div>
-                  {isService
-                    ? <span style={{ fontSize: 12.5, fontWeight: 600, color: K.slate }}>Quote TBD</span>
-                    : <span style={{ fontWeight: 700, fontSize: 14.5, color: K.ink }}>${o.budget}</span>}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: s.color, background: `${s.color}14`, padding: "3px 9px", borderRadius: 999 }}>{s.label}</span>
-                  {isImport && <span style={{ fontSize: 11, fontWeight: 700, color: K.leaf, background: `${K.leaf}14`, padding: "3px 9px", borderRadius: 999 }}>From India</span>}
-                  {isService && <span style={{ fontSize: 11, fontWeight: 700, color: c.accent, background: `${c.accent}14`, padding: "3px 9px", borderRadius: 999 }}>{o.kind === "medical" ? "Medical" : "Elder care"}</span>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
+const ORDER = ["food", "clothing", "gifts", "import", "medical", "elder"];
+const byKind = (kind, dir) => Object.values(SVC).find((s) => s.kind === kind && (dir ? s.dir === dir : true)) || SVC.food;
 
 export default function App() {
-  const [screen, setScreen] = useState("home");
-  const [direction, setDirection] = useState("to_india");
-  const [walletBalance, setWalletBalance] = useState(150);
-  const [ledger, setLedger] = useState([{ id: 1, amount: 100, date: "Recently", desc: "Wallet top-up" }, { id: 2, amount: 50, date: "Recently", desc: "Wallet top-up" }]);
-  const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [lastOrder, setLastOrder] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      {!ready ? (
+        <div className="splash"><Loader2 size={30} className="spin" /></div>
+      ) : session ? (
+        <Home session={session} />
+      ) : (
+        <Auth />
+      )}
+    </>
+  );
+}
 
-  async function loadOrders() {
-    setOrdersLoading(true);
-    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false });
-    if (!error && data) setOrders(data);
-    setOrdersLoading(false);
+function Auth() {
+  const [mode, setMode] = useState("login");
+  const [email, setEmail] = useState(""); const [pass, setPass] = useState(""); const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setErr(""); setOk("");
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({ email, password: pass, options: { data: { full_name: name } } });
+      setBusy(false);
+      if (error) return setErr(error.message);
+      if (!data.session) { setOk("Account created — check your email to confirm, then log in."); setMode("login"); }
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password: pass });
+      setBusy(false);
+      if (error) setErr(error.message);
+    }
   }
+  async function guest() { setBusy(true); setErr(""); const { error } = await supabase.auth.signInAnonymously(); setBusy(false); if (error) setErr(error.message); }
+  async function google() { setErr(""); const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } }); if (error) setErr("Google sign-in isn't set up yet — use email or guest for now."); }
+  return (
+    <div className="auth">
+      <div className="auth-card">
+        <div className="logo"><Arc w={54} /><span className="w">Sethu</span></div>
+        <h2>{mode === "signup" ? "Create your account" : "Welcome back"}</h2>
+        <p className="sub">{mode === "signup" ? "Join Sethu and start helping family in India." : "Log in to pick up where you left off."}</p>
+        {err && <div className="msg err">{err}</div>}
+        {ok && <div className="msg ok">{ok}</div>}
+        <button className="gbtn" type="button" onClick={google}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.65l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.05l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z"/></svg>
+          Continue with Google
+        </button>
+        <div className="orline">or</div>
+        <form onSubmit={submit}>
+          {mode === "signup" && (
+            <div className="field"><label>Your name</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" /></div>
+          )}
+          <div className="field"><label>Email</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" required /></div>
+          <div className="field"><label>Password</label><input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="••••••••" required /></div>
+          <button className="btn btn-primary" type="submit" disabled={busy} style={{ width: "100%" }}>
+            {busy ? <><Loader2 size={16} className="spin" /> Please wait…</> : mode === "signup" ? "Create account" : "Log in"}
+          </button>
+        </form>
+        <p className="auth-sub">
+          {mode === "signup" ? "Already have an account? " : "New to Sethu? "}
+          <a onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setErr(""); setOk(""); }}>{mode === "signup" ? "Log in" : "Create an account"}</a>
+        </p>
+        <button className="guest" type="button" onClick={guest} disabled={busy}>Continue as guest</button>
+      </div>
+    </div>
+  );
+}
 
-  useEffect(() => { if (screen === "orders") loadOrders(); }, [screen]);
+function Home({ session }) {
+  const [view, setView] = useState("home");
+  const [cur, setCur] = useState(null);
+  const [detail, setDetail] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [last, setLast] = useState(null);
+  async function load() {
+    const { data } = await supabase.from("orders").select("*").eq("user_id", session.user.id).order("id", { ascending: false });
+    setOrders(data || []);
+  }
+  useEffect(() => { load(); }, []);
 
-  async function handleSubmitOrder(order) {
+  async function submitOrder(order) {
     setSubmitting(true);
-    const { error } = await supabase.from("orders").insert([{ ...order, status: "requested" }]);
+    const { error } = await supabase.from("orders").insert([{ ...order, user_id: session.user.id, status: "requested" }]);
     setSubmitting(false);
     if (error) { alert("Something went wrong saving your request. Please try again."); return; }
-    if (order.direction !== "service") {
-      setWalletBalance((b) => b - order.budget);
-      setLedger((list) => [{ id: Date.now(), amount: -order.budget, date: "Today", desc: order.title }, ...list]);
-    }
-    setLastOrder(order);
-    setScreen("confirmation");
+    setLast(order); setView("done"); load();
   }
-
-  function handleAddFunds(amount) {
-    setWalletBalance((b) => b + amount);
-    setLedger((list) => [{ id: Date.now(), amount, date: "Today", desc: "Wallet top-up" }, ...list]);
-  }
-
-  const isFormScreen = screen === "food" || screen === "clothing" || screen === "gift";
-  const isServiceScreen = screen === "medical" || screen === "eldercare";
+  function openService(key) { setCur(key); setDetail(true); }
+  function startRequest() { setDetail(false); setView("form"); }
+  async function signOut() { await supabase.auth.signOut(); }
 
   return (
-    <div style={{ fontFamily: SANS, background: K.cream, minHeight: "100vh", color: K.ink }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Karla:wght@400;500;600;700&display=swap');
-        * { box-sizing: border-box; } body { margin: 0; }
-        input:focus, textarea:focus { border-color: ${K.night} !important; }
-        input::placeholder, textarea::placeholder { color: ${K.mist}; opacity: 0.75; }
-        .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
-        .choice-lift { transition: transform .18s ease, box-shadow .18s ease; }
-        .choice-lift:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(20,27,52,0.10); }
-      `}</style>
-      <AppHeader setScreen={setScreen} walletBalance={walletBalance} />
-      {screen === "home" && <AppHome setScreen={setScreen} direction={direction} setDirection={setDirection} />}
-      {isFormScreen && <RequestForm kind={screen} direction={direction} walletBalance={walletBalance} onSubmit={handleSubmitOrder} onBack={() => setScreen("home")} submitting={submitting} />}
-      {isServiceScreen && <ServiceForm kind={screen} onSubmit={handleSubmitOrder} onBack={() => setScreen("home")} submitting={submitting} />}
-      {screen === "wallet" && <WalletScreen balance={walletBalance} ledger={ledger} onAddFunds={handleAddFunds} onBack={() => setScreen("home")} />}
-      {screen === "confirmation" && lastOrder && <ConfirmationScreen order={lastOrder} setScreen={setScreen} />}
-      {screen === "orders" && <OrdersScreen orders={orders} loading={ordersLoading} onBack={() => setScreen("home")} onRefresh={loadOrders} />}
+    <>
+      <header className="bar">
+        <div className="wrap bar-in">
+          <button className="brand" onClick={() => setView("home")}><Arc w={44} /><span className="w">Sethu</span></button>
+          <div className="bar-right">
+            <button className="chip" onClick={() => setView("orders")}><ShoppingBag size={16} /><span className="lbl">Orders</span>{orders.length > 0 && <span className="badge">{orders.length}</span>}</button>
+            <button className="iconbtn" title="Sign out" onClick={signOut}><LogOut size={17} /></button>
+          </div>
+        </div>
+      </header>
+
+      {view === "home" && (
+        <main>
+          <div className="wrap hello">
+            <span className="ey">Home</span>
+            <h1>Welcome back.</h1>
+            <p>What can we take care of for your family today?</p>
+          </div>
+          <div className="sec"><div className="wrap">
+            <div className="grid">
+              {ORDER.map((key) => { const s = SVC[key]; const Icon = s.icon; return (
+                <button className="svc" key={key} onClick={() => openService(key)}>
+                  <div className={"ic " + s.tint}><Icon size={25} /></div>
+                  <h3>{s.title}</h3><p className="d">{s.d}</p>
+                  <div className="row">{s.tag ? <span className="tag"><Check size={14} /> NABH only</span> : <span />}<span className="arrow">→</span></div>
+                </button>
+              ); })}
+            </div>
+          </div></div>
+          <div className="sec"><div className="wrap">
+            <div className="panel">
+              <h2>Your recent requests</h2>
+              {orders.length === 0
+                ? <div className="empty">No requests yet — pick a service above to get started.</div>
+                : orders.slice(0, 5).map((o) => <OrderRow key={o.id} o={o} />)}
+            </div>
+          </div></div>
+          <footer>Your bridge home · hello@trysethu.com</footer>
+        </main>
+      )}
+
+      {view === "orders" && (
+        <main><div className="wrap narrow">
+          <div className="backbar"><button className="back" onClick={() => setView("home")}><ArrowLeft size={18} /> Home</button></div>
+          <div className="fhead"><h2>Your requests</h2></div>
+          <div className="panel" style={{ marginTop: 10 }}>
+            {orders.length === 0 ? <div className="empty">No requests yet.</div> : orders.map((o) => <OrderRow key={o.id} o={o} />)}
+          </div>
+        </div></main>
+      )}
+
+      {view === "form" && <RequestForm sKey={cur} onBack={() => setView("home")} onSubmit={submitOrder} submitting={submitting} />}
+
+      {view === "done" && last && <Done order={last} onHome={() => setView("home")} />}
+
+      {detail && cur && <Detail sKey={cur} onClose={() => setDetail(false)} onStart={startRequest} />}
+    </>
+  );
+}
+
+function OrderRow({ o }) {
+  const s = byKind(o.kind, o.direction); const Icon = s.icon;
+  const sub = o.direction === "service" ? s.title : `${s.title}${o.recipient_name ? " · " + o.recipient_name : ""}`;
+  return (
+    <div className="ord">
+      <div className={"oi " + s.tint}><Icon size={19} /></div>
+      <div className="ot"><b>{o.title || s.title}</b><span>{sub}</span></div>
+      <span className={"pill " + (o.status || "requested")}>{o.status || "requested"}</span>
     </div>
+  );
+}
+
+function Detail({ sKey, onClose, onStart }) {
+  const s = SVC[sKey]; const Icon = s.icon;
+  return (
+    <div className="modal" onClick={(e) => { if (e.target.classList.contains("modal")) onClose(); }}>
+      <div className="sheet" role="dialog" aria-modal="true">
+        <div className="top"><div className={"mic " + s.tint}><Icon size={28} /></div><button className="x" onClick={onClose}>×</button></div>
+        <h3>{s.title}</h3>
+        <p className="lead">{s.lead}</p>
+        {s.tag && <span className="mtag"><Check size={14} /> {s.tag}</span>}
+        <h4>What we handle</h4>
+        <ul>{s.list.map((x, i) => <li key={i}><span className="ck"><Check size={13} /></span>{x}</li>)}</ul>
+        <div className="act"><button className="btn btn-primary" onClick={onStart}>Start your request</button><button className="ghost" onClick={onClose}>Not now</button></div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, children }) { return <div className="field"><label>{label}</label>{children}</div>; }
+
+function RequestForm({ sKey, onBack, onSubmit, submitting }) {
+  const s = SVC[sKey]; const Icon = s.icon; const kind = s.form;
+  const [f, setF] = useState({});
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [err, setErr] = useState("");
+
+  function go(e) {
+    e.preventDefault(); setErr("");
+    if (kind === "send") {
+      if (!f.rname || !f.raddr) return setErr("Add who it's for and a delivery address.");
+      onSubmit({ direction: "to_india", kind: s.kind, title: `${s.title} — ${f.rname}`,
+        recipient_name: f.rname, recipient_address: `${f.raddr}${f.rcity ? ", " + f.rcity : ""}`, recipient_phone: f.rphone || null,
+        notes: f.item || null, delivery_window: f.window || null, budget: Number(f.budget) || 0 });
+    } else if (kind === "import") {
+      if (!f.item || !f.uaddr) return setErr("Tell us what to find and your US address.");
+      onSubmit({ direction: "from_india", kind: "import", title: "Order from India",
+        recipient_name: "You", recipient_address: `${f.uaddr}${f.ucity ? ", " + f.ucity : ""}`, recipient_phone: f.uphone || null,
+        notes: f.item, budget: Number(f.budget) || 0 });
+    } else {
+      if (!f.sfor || !f.need) return setErr("Tell us who the care is for and what they need.");
+      if (!f.cname || !f.cphone) return setErr("Add your name and phone so a coordinator can reach you.");
+      onSubmit({ direction: "service", kind: s.kind, title: `${s.title} — ${f.sfor}`,
+        recipient_name: f.sfor, occasion: f.need, recipient_address: f.scity || null, delivery_window: f.swhen || null,
+        recipient_phone: f.cphone, notes: `Requested by ${f.cname}${f.cemail ? " · " + f.cemail : ""}`, budget: 0 });
+    }
+  }
+
+  return (
+    <main><div className="wrap narrow">
+      <div className="backbar"><button className="back" onClick={onBack}><ArrowLeft size={18} /> Back</button></div>
+      <div className="fhead"><div className={"fic " + s.tint}><Icon size={26} /></div><h2>{s.title}</h2></div>
+      <p className="fintro">
+        {kind === "send" && "Tell us what to send and where — we'll handle it on the ground in India."}
+        {kind === "import" && "Tell us what to find in India — we'll source it and ship it to you in the US."}
+        {kind === "service" && (sKey === "medical" ? "Tell us about the care needed. A coordinator will plan it and send you a quote." : "Tell us what your parent needs. A coordinator will set up care on the ground.")}
+      </p>
+      <form onSubmit={go}>
+        <div className="card">
+          {kind === "send" && <>
+            <Field label="Who is it for?"><input value={f.rname || ""} onChange={set("rname")} placeholder="Recipient's name" /></Field>
+            <Field label="Delivery address in India"><input value={f.raddr || ""} onChange={set("raddr")} placeholder="House no., street, area" /></Field>
+            <Field label="City"><input value={f.rcity || ""} onChange={set("rcity")} placeholder="e.g., Hyderabad" /></Field>
+            <Field label="Their phone"><input value={f.rphone || ""} onChange={set("rphone")} placeholder="+91 ..." /></Field>
+            <Field label={s.itemLabel}><textarea value={f.item || ""} onChange={set("item")} placeholder={s.itemPh} /></Field>
+            {s.window && <Field label="Delivery window"><select value={f.window || ""} onChange={set("window")}><option value="">No preference</option><option>Lunch · 12–2pm IST</option><option>Dinner · 7–10pm IST</option></select></Field>}
+            <Field label="Your budget (USD)"><input type="number" value={f.budget || ""} onChange={set("budget")} placeholder="e.g., 30" /></Field>
+          </>}
+          {kind === "import" && <>
+            <Field label="What would you like us to find?"><textarea value={f.item || ""} onChange={set("item")} placeholder="e.g., 2 Banarasi sarees, MTR spice mixes" /></Field>
+            <Field label="Your US delivery address"><input value={f.uaddr || ""} onChange={set("uaddr")} placeholder="Street address" /></Field>
+            <Field label="City, State, ZIP"><input value={f.ucity || ""} onChange={set("ucity")} placeholder="e.g., Dallas, TX 75201" /></Field>
+            <Field label="Your phone"><input value={f.uphone || ""} onChange={set("uphone")} placeholder="+1 ..." /></Field>
+            <Field label="Your budget (USD)"><input type="number" value={f.budget || ""} onChange={set("budget")} placeholder="e.g., 120" /></Field>
+          </>}
+          {kind === "service" && <>
+            <Field label={sKey === "medical" ? "Who is the care for?" : "Who needs care?"}><input value={f.sfor || ""} onChange={set("sfor")} placeholder={sKey === "medical" ? "Patient's name" : "Parent's name"} /></Field>
+            <Field label={sKey === "medical" ? "What care do they need?" : "What do they need?"}><textarea value={f.need || ""} onChange={set("need")} placeholder={sKey === "medical" ? "e.g., knee replacement, full check-up" : "e.g., weekly visits, doctor escort"} /></Field>
+            <Field label={sKey === "medical" ? "Preferred city or hospital (optional)" : "Their city in India"}><input value={f.scity || ""} onChange={set("scity")} placeholder="City in India" /></Field>
+            <Field label={sKey === "medical" ? "Rough timeframe" : "How often?"}><input value={f.swhen || ""} onChange={set("swhen")} placeholder={sKey === "medical" ? "e.g., next 2–3 months" : "e.g., weekly"} /></Field>
+            <div className="divider" /><div className="subhead">Your contact</div>
+            <Field label="Your name"><input value={f.cname || ""} onChange={set("cname")} placeholder="Your name" /></Field>
+            <Field label="Your phone"><input value={f.cphone || ""} onChange={set("cphone")} placeholder="+1 ..." /></Field>
+            <Field label="Your email"><input type="email" value={f.cemail || ""} onChange={set("cemail")} placeholder="you@email.com" /></Field>
+          </>}
+        </div>
+        {err && <p style={{ color: "#B23A48", fontWeight: 600, textAlign: "center", marginBottom: 12 }}>{err}</p>}
+        <button className="btn btn-primary" type="submit" disabled={submitting} style={{ width: "100%" }}>
+          {submitting ? <><Loader2 size={16} className="spin" /> Sending…</> : kind === "service" ? "Request a callback" : "Submit order"}
+        </button>
+        <p className="fine">{kind === "service" ? "A Sethu coordinator will reach out within one business day." : "Your request goes straight to our team on the ground."}</p>
+      </form>
+    </div></main>
+  );
+}
+
+function Done({ order, onHome }) {
+  const service = order.direction === "service";
+  return (
+    <main><div className="wrap">
+      <div className="done">
+        <div className="done-ic"><Check size={34} /></div>
+        <h2>{service ? "Request received." : "Request sent."}</h2>
+        <p>{service ? "A Sethu coordinator will reach out within one business day to plan it and share a quote." : "We're on it. You'll get updates as your request is handled on the ground."}</p>
+        <div className="sum">
+          <b>{order.title}</b><br />
+          {service ? <>For: {order.recipient_name}<br />We'll call {order.recipient_phone}</> : <>To: {order.recipient_name}{order.recipient_address ? " · " + order.recipient_address.split(",").slice(-1)[0].trim() : ""}<br />Budget: ${order.budget}</>}
+        </div>
+        <button className="btn btn-primary" onClick={onHome} style={{ marginTop: 8 }}>Back to home</button>
+      </div>
+    </div></main>
   );
 }
