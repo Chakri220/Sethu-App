@@ -183,9 +183,21 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+    let mounted = true;
+    const wantsGuest = new URLSearchParams(window.location.search).get("guest") === "1";
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      if (!data.session && wantsGuest) {
+        window.history.replaceState({}, "", window.location.pathname);
+        const { error } = await supabase.auth.signInAnonymously();
+        if (error) setReady(true); // couldn't start a guest session — show the login screen
+        return; // success: onAuthStateChange sets the session and marks ready
+      }
+      setSession(data.session);
+      setReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { setSession(s); setReady(true); });
+    return () => { mounted = false; sub.subscription.unsubscribe(); };
   }, []);
   return (
     <>
